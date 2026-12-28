@@ -1,12 +1,35 @@
-# 🛡️ PR Guard
-
-**AI 네이티브 개발 환경에서, 속도는 그대로 두고 코드 품질을 지키는 PR 검증 계층**
+# PR Guard
 
 동국대학교 창의융합경진대회 2026
 
-> AI 가 코드를 쓰는 속도로 리뷰하고, 사람은 **증명된 위험**만 본다.
+**Codex에 PR 링크를 주면 보안·DB 최적화 지적과 AWS 비용 변화를 한 대화에서 확인할 수 있습니다.** 요약에서 발견한 변경을 훑고, 마지막 줄의 상세 보고서 링크를 열어 코드 위치와 산정 근거를 확인합니다.
 
----
+## CLI + Skill로 PR 분석하기
+
+1. [PR Guard 홈페이지](https://pr-guard-web.vercel.app/)에서 **Codex에 연결**을 눌러 Windows용 CLI와 Skill을 설치합니다.
+2. 새 Codex 대화에 PR 링크를 붙이면 Skill이 CLI의 `review`로 기존 결과를 조회합니다. **“이 PR을 분석해줘”**라고 요청하면 `analyze`로 분석을 시작하고 `result`로 완료된 리뷰를 가져옵니다.
+3. 서버는 기준 커밋과 변경 커밋의 코드를 비교합니다. CLI는 같은 분석 ID의 보안·DB 지적과 서비스별 월 예상 증감액을 표 하나로 묶습니다.
+
+![Codex Skill에서 CLI와 분석 API를 거쳐 보안·DB 최적화·AWS 비용 결과를 대화창과 상세 보고서로 전달하는 구조](https://raw.githubusercontent.com/dongguk-creative-fusion-2026/pr-guard-api/c4241ca2c2f57351a0ee8b44d0e9c65e5fddde9c/docs/images/pr-guard-architecture.png)
+
+### 대화창 요약 예시
+
+| 구분 | 발견한 변경 | 예상 월 증액 |
+|---|---|---:|
+| 보안 | 주문 로그에 고객 이메일 원문 기록 | — |
+| DB 최적화 | 주문마다 배송 정보 조회 쿼리 반복 | — |
+| AWS · EC2 | NAT 게이트웨이 1개 추가 | +$32.85 |
+| AWS · SQS | 메시지가 65,536 → 65,537바이트로 커져 전송당 과금 단위가 1 → 2로 증가 | +$0.40 |
+
+비용 행은 미국 버지니아 북부 리전의 NAT 월 730시간, SQS 월 100만 회 전송을 적용한 예시입니다. 보안·DB 결과를 펼치면 해당 지적의 위치와 근거를 확인할 수 있습니다.
+
+### 상세 보고서
+
+![월 사용량 선택기와 EC2·RDS·S3·Secrets Manager·SQS·Lambda의 변경 전후 월 비용 그래프 및 표](https://raw.githubusercontent.com/dongguk-creative-fusion-2026/pr-guard-api/c4241ca2c2f57351a0ee8b44d0e9c65e5fddde9c/docs/images/aws-cost-report.png)
+
+여섯 서비스를 담은 예시 보고서입니다. **월 사용량**을 바꾸면 SQS 요청료와 합계가 다시 계산됩니다. 대수와 가동 시간이 같은 인프라의 유지 금액은 그대로입니다. 서비스 행을 펼치면 적용 단가와 코드 근거, 미산정 항목에 필요한 설정을 볼 수 있습니다.
+
+[CLI 명령과 설치 안내](https://github.com/dongguk-creative-fusion-2026/pr-guard-api#readme) · [Skill 동작 규칙](https://github.com/dongguk-creative-fusion-2026/pr-guard-api/blob/main/skills/prguard/SKILL.md) · [NAT·SQS 검증용 PR](https://github.com/dongguk-creative-fusion-2026/pr-guard-sandbox/pull/26)
 
 ## 왜 만드나
 
@@ -41,7 +64,7 @@ AI 가 쓴 코드는 그럴듯해 보이지만 이런 문제가 자주 섞여 �
 ```
 public 레포 URL 등록 → 온보딩 (GitNexus 코드 그래프 · 레포 브리핑)
         ↓
-PR 감지 (웹훅으로 즉시 · 5분 폴링이 놓친 것을 메움)
+PR 분석 요청 (CLI) 또는 PR 감지 (웹훅 · 폴링)
         ↓
 base / head 소스 인덱스 → 바뀐 메서드 · 호출부 · git 이력
         ↓
@@ -51,7 +74,7 @@ base / head 소스 인덱스 → 바뀐 메서드 · 호출부 · git 이력
               + 증거 테스트 (동작 변화 증명) + 런타임 호출 기록
               + 변경분 변이 테스트 (심은 버그를 테스트가 잡나) + flaky 재실행
         ↓
-판정 (머지 가능 / 수정 후 머지 / 머지 비권장) → PR 코멘트
+판정과 근거 저장 → CLI 대화창 요약 · 상세 보고서 · 프로젝트 설정에 따른 PR 코멘트
 ```
 
 - **이번 PR 이 새로 만든 문제만** 보고합니다 (base 에도 있던 문제는 뺌).
@@ -59,7 +82,7 @@ base / head 소스 인덱스 → 바뀐 메서드 · 호출부 · git 이력
 
 ## 기능 명세
 
-상태: ✅ 운영 중 · 🧪 구현 완료, 운영에서는 꺼짐 (minikube 에서 검증) · 🚧 준비 중
+상태: ✅ 구현됨 · 🧪 구현 완료, 운영에서는 꺼짐 (minikube 에서 검증) · 🚧 준비 중
 
 ### 1. 프로젝트 등록 · 온보딩
 
@@ -176,7 +199,9 @@ diff 만 LLM 에 넣은 기준선과 비교 (#2~#9):
 
 ```mermaid
 flowchart LR
-    U["사용자"] -->|"접속 토큰"| W["pr-guard-web<br>Next.js · Vercel"]
+    U["사용자"] --> S["Codex · PR Guard Skill"] --> C["prguard CLI"]
+    C -->|"분석 요청 · 결과 조회"| A
+    U -->|"대화창의 보고서 링크"| W["pr-guard-web<br>Next.js · Vercel"]
     W -->|"REST (API 토큰)"| A["pr-guard-api<br>Spring Boot · Railway"]
     A --> DB[("PostgreSQL<br>Railway")]
     A -->|"PR 조회 · 코멘트"| G["GitHub API"]
@@ -189,8 +214,8 @@ flowchart LR
 
 | 구성 | 위치 | 역할 |
 |---|---|---|
-| 프론트엔드 | Vercel | 레포 등록, 리뷰 · 그래프 · 인사이트 화면. 접속 토큰을 넣어야 들어온다. 백엔드는 서버에서만 호출 |
-| 백엔드 | Railway | PR 웹훅 · 폴링, 분석 파이프라인, 판정, PR 코멘트. 화면 서버가 보낸 API 토큰이 있어야 받는다 |
+| 프론트엔드 | Vercel | 사용자용 분석 보고서와 운영자용 프로젝트 대시보드. 웹 서버가 API에서 결과를 조회 |
+| 백엔드 | Railway | CLI 요청과 GitHub 이벤트 수신, 분석 파이프라인 실행, 결과·보고서 URL 반환 |
 | DB | Railway PostgreSQL | 프로젝트 · PR · 리뷰 · 실행 기록. 백엔드만 내부망으로 접속 |
 | 코드 그래프 | GitHub Actions | GitNexus 로 레포 인덱싱 (메모리가 커서 서버 밖에서 실행) |
 | 실행 검증 | Kubernetes | PR 마다 base · head Job. 영향 있는 테스트만 실행. 권한 없는 러너, 일회용 토큰으로만 결과 보고 |
@@ -210,5 +235,5 @@ flowchart LR
 
 ## 바로 보기
 
-- 서비스: https://pr-guard-web.vercel.app (접속 토큰 필요 · 팀에 문의)
+- [Codex 연결 및 CLI 설치](https://pr-guard-web.vercel.app/) · 새 분석에는 가동 중인 API와 등록된 저장소가 필요합니다.
 - 리뷰 예시: [pr-guard-sandbox PR #1](https://github.com/dongguk-creative-fusion-2026/pr-guard-sandbox/pull/1)
